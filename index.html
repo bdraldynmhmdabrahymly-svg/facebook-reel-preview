@@ -10,8 +10,9 @@
     *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -15%,#244638 0,transparent 42%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;padding:24px 14px}
     main{max-width:680px;margin:30px auto}.panel{background:rgba(20,37,31,.96);border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:0 20px 70px #0005}
     h1{font-size:1.45rem;margin:0 0 8px}p{line-height:1.75;color:var(--muted);margin:8px 0 18px}.row{display:flex;gap:10px}.url{width:100%;min-width:0;padding:14px 15px;border-radius:13px;border:1px solid #486257;background:#0b1713;color:var(--text);font:inherit;direction:ltr;text-align:left}
-    button,.open-link{border:0;border-radius:13px;background:var(--green);color:#082116;font:inherit;font-weight:700;padding:13px 18px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+    button,.open-link,.file-label{border:0;border-radius:13px;background:var(--green);color:#082116;font:inherit;font-weight:700;padding:13px 18px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
     button:disabled{opacity:.55;cursor:not-allowed}.hint{font-size:.9rem;margin:14px 0 0}.status{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:#0b1713;color:var(--muted);min-height:46px}.status.warn{color:var(--warning)}
+    .file-box{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}.file-label{background:#dce9e2;width:100%;white-space:normal}.file-label input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.file-hint{font-size:.84rem;margin:8px 0 0}
     .card{margin-top:18px;padding:14px;background:#0b1713;border:1px solid var(--line);border-radius:18px}.card[hidden]{display:none}.player{position:relative;width:100%;aspect-ratio:16/9;background:#050806;border-radius:12px;overflow:hidden}.player iframe,.player video{width:100%;height:100%;border:0;display:block;object-fit:contain}.card-title{font-weight:700;margin:0 0 12px}.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.download{background:#dce9e2}.tiny{font-size:.82rem;color:var(--muted);margin:12px 0 0}.footer{font-size:.8rem;color:#9db1a6;text-align:center;margin:15px 0 0}
     @media(max-width:560px){.panel{padding:17px}.row{flex-direction:column}button{width:100%}main{margin:10px auto}}
   </style>
@@ -20,33 +21,40 @@
 <main>
   <section class="panel">
     <h1>معاينة فيديو من رابط</h1>
-    <p>الصق رابط Facebook عشان يظهر المشغّل هنا، أو رابط ملف فيديو مباشر لمعاينته. صفحة Facebook تعرض الفيديو عبر مشغّل Meta الرسمي؛ تنزيل MP4 من رابط الصفحة غير متاح هنا.</p>
+    <p>الصق رابط Facebook للمعاينة الرسمية، أو رابط ملف فيديو مباشر. ولو الفيديو محفوظ عندك من الدردشة، اختارو من الجهاز عشان يظهر كمرفق قابل للتشغيل والتنزيل.</p>
     <form id="form">
       <div class="row">
         <input id="url" class="url" type="url" inputmode="url" autocomplete="url" placeholder="https://www.facebook.com/reel/..." aria-label="رابط الفيديو" required>
         <button type="submit">اعرض الفيديو</button>
       </div>
     </form>
-    <div id="status" class="status" role="status" aria-live="polite">ألصق رابط فيديو ثم اضغط «اعرض الفيديو».</div>
+    <div class="file-box">
+      <label class="file-label" for="videoFile">اختار فيديو من الجهاز لعرضه كمرفق</label>
+      <input id="videoFile" type="file" accept="video/*" aria-label="اختيار ملف فيديو من الجهاز">
+      <p class="file-hint">الملف يظل في جهازك؛ الصفحة ما بترفعه لأي خادم.</p>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite">ألصق رابط فيديو أو اختار ملفاً من جهازك.</div>
     <section id="card" class="card" hidden>
       <div class="card-title">الفيديو</div>
       <div id="player" class="player"></div>
       <div class="actions" id="actions"></div>
       <p id="note" class="tiny"></p>
     </section>
-    <p class="footer">المعاينة تتم داخل متصفحك. لا تحفظ الصفحة روابطك على خادم.</p>
+    <p class="footer">معاينة Facebook تستخدم مشغّل Meta. عرض الملف المختار والتنزيل يتمان داخل متصفحك، من دون حفظ الرابط أو الملف على الموقع.</p>
   </section>
 </main>
 <script>
 (() => {
   const form = document.getElementById('form');
   const input = document.getElementById('url');
+  const fileInput = document.getElementById('videoFile');
   const statusBox = document.getElementById('status');
   const card = document.getElementById('card');
   const player = document.getElementById('player');
   const actions = document.getElementById('actions');
   const note = document.getElementById('note');
   const sample = 'https://www.facebook.com/reel/2473873913382348/?mibextid=9drbnH&s=yWDu2G&fs=e';
+  let localObjectUrl = null;
   input.value = sample;
 
   function setStatus(message, warning=false) {
@@ -72,7 +80,39 @@
     player.replaceChildren();
     actions.replaceChildren();
     card.hidden = true;
+    if (localObjectUrl) {
+      URL.revokeObjectURL(localObjectUrl);
+      localObjectUrl = null;
+    }
   }
+  function showLocalFile(file) {
+    resetCard();
+    if (!file || !file.type.startsWith('video/')) {
+      setStatus('اختار ملف فيديو صالح من جهازك.', true);
+      return;
+    }
+    localObjectUrl = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.src = localObjectUrl;
+    player.appendChild(video);
+    const download = document.createElement('a');
+    download.className = 'open-link download';
+    download.href = localObjectUrl;
+    download.download = file.name || 'video.mp4';
+    download.textContent = '⬇ تنزيل المرفق';
+    actions.appendChild(download);
+    note.textContent = 'دي نسخة من الملف الموجود على جهازك. اضغط سهم التنزيل لحفظ نسخة عبر المتصفح.';
+    card.hidden = false;
+    setStatus('ظهر الفيديو كمرفق؛ اضغط السهم لتنزيله.');
+  }
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (file) showLocalFile(file);
+  });
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -96,8 +136,8 @@
       frame.referrerPolicy = 'strict-origin-when-cross-origin';
       player.appendChild(frame);
       actions.appendChild(makeLink('افتح المنشور في Facebook', url.href));
-      note.textContent = 'مشغّل Meta يعرض الفيديو إذا كان المنشور عاماً ومتاحاً. لا يوجد سهم تنزيل لروابط Facebook؛ واجهة التضمين لا تعطي ملف MP4.';
-      setStatus('جهّزت معاينة Facebook الرسمية. إذا ما ظهر الفيديو، تأكد أنه منشور عام وافتحه من الرابط الأصلي.', false);
+      note.textContent = 'معاينة Facebook ما بتكشف ملف MP4. لتنزيل المرفق هنا، اختار نسخة الفيديو المحفوظة على جهازك من خانة اختيار الفيديو.';
+      setStatus('جهّزت معاينة Facebook الرسمية؛ التنزيل يحتاج ملف فيديو محفوظاً عندك أو رابط ملف مباشر.');
       return;
     }
 
